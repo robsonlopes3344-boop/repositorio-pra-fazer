@@ -28,6 +28,12 @@ try {
   assert.equal((await request('/v1/admin/keys/1/set-expiry', { expiresAt: null })).status, 200);
   assert.equal((await request('/v1/admin/keys/1/clear-specs', {})).status, 200);
   assert.equal((await request('/v1/admin/keys/1/reset-device', {})).status, 200);
+  assert.equal((await request('/v1/admin/keys/delete-product', { product: 'freefire', confirm: 'incorrect' })).status, 400);
+  assert.equal((await request('/v1/admin/keys/delete-product', { product: 'freefire', confirm: 'FREEFIRE' }, 'wrong')).status, 401);
+  assert.deepEqual((await request('/v1/admin/keys/delete-product', { product: 'freefire', confirm: 'FREEFIRE' })).data, { deleted: 2 });
+  assert.equal((await request('/v1/admin/keys/delete-all', { confirm: 'incorrect' })).status, 400);
+  assert.equal((await request('/v1/admin/keys/delete-all', { confirm: 'EXCLUIR TODAS AS KEYS' }, 'wrong')).status, 401);
+  assert.deepEqual((await request('/v1/admin/keys/delete-all', { confirm: 'EXCLUIR TODAS AS KEYS' })).data, { deleted: 3 });
   const batch = await request('/v1/admin/keys/batch', { product: 'fivem', count: 3, days: 30, label: 'test' });
   assert.equal(batch.status, 201); assert.equal(batch.data.keys.length, 3); assert.equal(new Set(batch.data.keys).size, 3);
   assert.ok(batch.data.keys.every(key => /^COLL-[A-F0-9]{24}$/.test(key)));
@@ -56,4 +62,5 @@ try {
 } finally {
   child.kill();
 }
+
 

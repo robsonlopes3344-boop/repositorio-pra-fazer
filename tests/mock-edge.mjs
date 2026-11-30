@@ -23,8 +23,11 @@ globalThis.fetch = async (url, options) => {
   }
   if (b.op === 'list') return Response.json([{ id: 1, product: 'fivem', label: 'test', username: 'user', device_hash: 'a'.repeat(64), expires_at: null }]);
   if (b.op === 'listResetRequests') return Response.json([]);
+  if (b.op === 'deleteProduct') return Response.json({ deleted: b.product === 'freefire' ? 2 : 1 });
+  if (b.op === 'deleteAllLicenses') return Response.json({ deleted: 3 });
   if (['setDevice', 'setExpiry', 'clearSpecs', 'resetDevice', 'extend', 'rename', 'revoke', 'unban'].includes(b.op)) return Response.json({ changed: true });
   if (b.op === 'createBatch') return Response.json({ created: b.keys.length });
   return Response.json({ error: 'unsupported' }, { status: 400 });
 };
+
 

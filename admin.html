@@ -14,6 +14,8 @@
     <div class="brand"><span class="brand-icon">C</span><div><strong>COLLINS</strong><small>CONTROL CENTER</small></div></div>
     <div class="nav-label">WORKSPACE</div>
     <a class="nav active" href="#licencas"><span>◈</span> Licenças</a>
+    <a class="nav" href="#freefire"><span>◈</span> Free Fire</a>
+    <a class="nav" href="#fivem"><span>◈</span> FiveM</a>
     <a class="nav" href="#resets"><span>↻</span> Pedidos HWID <b id="reset-nav-count" class="nav-count">0</b></a>
     <a class="nav" href="#nova"><span>＋</span> Gerar keys</a>
     <div class="side-bottom"><span class="live-dot"></span> Serviço de licenças <b>ÁREA ADMINISTRATIVA</b></div>
@@ -21,7 +23,7 @@
   <main>
     <header class="top">
       <div><div class="eyebrow">COLLINS / ADMINISTRAÇÃO</div><h1>Suas licenças<span>.</span></h1><p>Gerencie acessos, dispositivos e prazos em um só lugar.</p></div>
-      <div class="top-actions"><button id="logout" class="button ghost">Sair</button><a href="#nova" class="button primary">＋ Nova key</a></div>
+      <div class="top-actions"><button id="delete-all" class="button danger">Excluir todas as keys</button><button id="logout" class="button ghost">Sair</button><a href="#nova" class="button primary">＋ Nova key</a></div>
     </header>
 
     <section id="auth" class="card auth">
@@ -54,7 +56,7 @@
       </section>
     </div>
 
-    <section class="card reset-card" id="freefire"><div class="section-head"><h2>Keys Free Fire</h2></div><p>Licenças do aplicativo Free Fire, separadas dos demais produtos.</p><form id="create-freefire" class="batch-form"><input id="count-freefire" type="number" min="1" max="10000" value="1" aria-label="Quantidade" required><input id="label-freefire" maxlength="100" placeholder="Identificação"><input id="days-freefire" type="number" min="1" max="3650" value="30" aria-label="Dias" required><button class="button primary">Gerar keys Free Fire</button></form><output id="newkeys-freefire"></output><button id="copy-freefire" class="button ghost hidden">Copiar keys</button><div class="tablewrap"><table><thead><tr><th>KEY / IDENTIFICAÇÃO</th><th>CONTA</th><th>VALIDADE</th><th>STATUS</th><th></th></tr></thead><tbody id="rows-freefire"></tbody></table><div id="empty-freefire" class="empty">Nenhuma key Free Fire.</div></div></section>
+    <section class="card reset-card" id="freefire"><div class="section-head"><h2>Keys Free Fire</h2><button id="delete-freefire" class="button danger small">Excluir todas as keys Free Fire</button></div><p>Licenças do aplicativo Free Fire, separadas dos demais produtos.</p><form id="create-freefire" class="batch-form"><input id="count-freefire" type="number" min="1" max="10000" value="1" aria-label="Quantidade" required><input id="label-freefire" maxlength="100" placeholder="Identificação"><input id="days-freefire" type="number" min="1" max="3650" value="30" aria-label="Dias" required><button class="button primary">Gerar keys Free Fire</button></form><output id="newkeys-freefire"></output><button id="copy-freefire" class="button ghost hidden">Copiar keys</button><div class="tablewrap"><table><thead><tr><th>KEY / IDENTIFICAÇÃO</th><th>CONTA</th><th>VALIDADE</th><th>STATUS</th><th></th></tr></thead><tbody id="rows-freefire"></tbody></table><div id="empty-freefire" class="empty">Nenhuma key Free Fire.</div></div></section>
     <section class="card reset-card" id="fivem"><div class="section-head"><h2>Keys FiveM</h2><button id="delete-fivem" class="button danger small">Excluir todas as keys FiveM</button></div><p>Licenças separadas para o loader.</p><form id="create-fivem" class="batch-form"><input id="count-fivem" type="number" min="1" max="10000" value="1" aria-label="Quantidade" required><input id="label-fivem" maxlength="100" placeholder="Identificação"><input id="days-fivem" type="number" min="1" max="3650" value="30" aria-label="Dias" required><button class="button primary">Gerar keys FiveM</button></form><output id="newkeys-fivem"></output><button id="copy-fivem" class="button ghost hidden">Copiar keys</button><div class="tablewrap"><table><thead><tr><th>KEY / IDENTIFICAÇÃO</th><th>CONTA</th><th>VALIDADE</th><th>STATUS</th><th></th></tr></thead><tbody id="rows-fivem"></tbody></table><div id="empty-fivem" class="empty">Nenhuma key FiveM.</div></div></section><section class="card reset-card" id="resets">
       <div class="section-head"><div><h2>Pedidos de reset de HWID</h2><p>Solicitações feitas por contas vinculadas em um novo computador</p></div><select id="reset-filter"><option value="pending">Pendentes</option><option value="all">Todos</option><option value="approved">Aprovados</option><option value="rejected">Recusados</option></select></div>
       <div id="reset-list" class="reset-list"><div class="empty">Conecte-se para carregar os pedidos.</div></div>
@@ -73,5 +75,6 @@
 </dialog>
 </body>
 </html>
+
 
 

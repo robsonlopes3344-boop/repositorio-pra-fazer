@@ -259,18 +259,33 @@ async function replaceLegacy(license) {
   } catch (error) { status(error.message, true); }
 }
 async function deleteProduct(product) {
+  if (!token) return status("Conecte-se primeiro.", true);
   const count = licenses.filter(row => (row.product || "roblox") === product).length;
   const typed = prompt("Excluir " + count + " keys " + product.toUpperCase() + " e contas vinculadas? Esta ação é permanente. Digite " + product.toUpperCase() + " para confirmar:");
   if (typed !== product.toUpperCase()) return;
   try {
     const result = await api("/v1/admin/keys/delete-product", { method:"POST", body:JSON.stringify({ product, confirm:typed }) });
-    await refresh(); status(result.deleted + " keys " + product + " excluídas.");
+    $("clear-selection").click(); await refresh(); status(result.deleted + " keys " + product + " excluídas.");
   } catch (error) { status(error.message, true); }
 }
 $("delete-roblox").onclick = () => deleteProduct("roblox");
 $("delete-fivem").onclick = () => deleteProduct("fivem");
+$("delete-freefire").onclick = () => deleteProduct("freefire");
+$("delete-all").onclick = async () => {
+  if (!token) return status("Conecte-se primeiro.", true);
+  const confirmation = "EXCLUIR TODAS AS KEYS";
+  const typed = prompt("Excluir TODAS as keys de TODOS os produtos, contas vinculadas e pedidos de HWID? A ação é permanente. Digite " + confirmation + " para confirmar:");
+  if (typed !== confirmation) return;
+  if (!confirm("Confirma a exclusão permanente de TODAS as keys e contas de todos os produtos?")) return;
+  try {
+    const result = await api("/v1/admin/keys/delete-all", { method: "POST", body: JSON.stringify({ confirm: typed }) });
+    $("clear-selection").click(); await refresh();
+    status(result.deleted + " keys excluídas de todos os produtos.");
+  } catch (error) { status(error.message, true); }
+};
 
 renderLicenses();
 renderResetRequests();
+
 
 

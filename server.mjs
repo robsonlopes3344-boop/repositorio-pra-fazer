@@ -267,10 +267,18 @@ app.post('/v1/admin/keys/batch', limit, authorized, async (req, res) => {
 
 app.post('/v1/admin/keys/delete-product', limit, authorized, async (req, res) => {
   const product = req.body?.product;
-  if (!['roblox', 'fivem'].includes(product) || req.body?.confirm !== product.toUpperCase())
+  if (!['roblox', 'fivem', 'freefire'].includes(product) || req.body?.confirm !== product.toUpperCase())
     return res.status(400).json({ error: 'confirme o produto' });
   try {
     const result = await backend({ op: 'deleteProduct', product });
+    return res.json(result);
+  } catch { return res.status(503).json({ error: 'banco indisponivel' }); }
+});
+
+app.post('/v1/admin/keys/delete-all', limit, authorized, async (req, res) => {
+  if (req.body?.confirm !== 'EXCLUIR TODAS AS KEYS') return res.status(400).json({ error: 'confirmacao invalida' });
+  try {
+    const result = await backend({ op: 'deleteAllLicenses' });
     return res.json(result);
   } catch { return res.status(503).json({ error: 'banco indisponivel' }); }
 });
@@ -374,6 +382,7 @@ for (const decision of ['approve', 'reject']) {
 }
 
 app.listen(Number(process.env.PORT || 3000), '0.0.0.0', () => console.log('Servidor iniciado'));
+
 
 
 

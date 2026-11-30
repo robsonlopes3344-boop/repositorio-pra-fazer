@@ -150,11 +150,20 @@ Deno.serve(async (req: Request) => {
       return json({ changed: rows.length > 0 });
     }
     if (op === "deleteProduct") {
-      if (!["roblox","fivem"].includes(body.product)) return json({ error: "invalid" }, 400);
+      if (!["roblox","fivem","freefire"].includes(body.product)) return json({ error: "invalid" }, 400);
       const result = await sql.begin(async t => {
         await t`DELETE FROM collins_private.device_reset_requests WHERE license_id IN (SELECT id FROM collins_private.licenses WHERE product=${body.product})`;
         await t`DELETE FROM collins_private.accounts WHERE license_id IN (SELECT id FROM collins_private.licenses WHERE product=${body.product})`;
         const rows = await t`DELETE FROM collins_private.licenses WHERE product=${body.product} RETURNING id`;
+        return { deleted: rows.length };
+      });
+      return json(result);
+    }
+    if (op === "deleteAllLicenses") {
+      const result = await sql.begin(async t => {
+        await t`DELETE FROM collins_private.device_reset_requests`;
+        await t`DELETE FROM collins_private.accounts`;
+        const rows = await t`DELETE FROM collins_private.licenses RETURNING id`;
         return { deleted: rows.length };
       });
       return json(result);
@@ -206,6 +215,7 @@ Deno.serve(async (req: Request) => {
     return json({ error: "backend indisponivel" }, 503);
   }
 });
+
 
 
 

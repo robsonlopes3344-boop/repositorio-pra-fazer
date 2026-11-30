@@ -38,6 +38,19 @@ try {
   assert.equal((await db.query(`SELECT device_hash FROM collins_private.accounts WHERE username='tester'`)).rows[0].device_hash, 'b'.repeat(64));
   await db.query(`UPDATE collins_private.licenses SET expires_at=$1::timestamptz WHERE id=$2`, ['2028-01-01T00:00:00.000Z',id]);
   assert.equal((await db.query(`SELECT expires_at IS NOT NULL AS ok FROM collins_private.licenses WHERE id=$1`, [id])).rows[0].ok, true);
+  await db.transaction(async tx => {
+    await tx.query(`DELETE FROM collins_private.device_reset_requests WHERE license_id IN (SELECT id FROM collins_private.licenses WHERE product=$1)`, ['freefire']);
+    await tx.query(`DELETE FROM collins_private.accounts WHERE license_id IN (SELECT id FROM collins_private.licenses WHERE product=$1)`, ['freefire']);
+    const deleted = await tx.query(`DELETE FROM collins_private.licenses WHERE product=$1 RETURNING id`, ['freefire']);
+    assert.equal(deleted.rows.length, 1);
+  });
+  assert.equal((await db.query(`SELECT count(*)::int AS n FROM collins_private.licenses WHERE product IN ('roblox','fivem')`)).rows[0].n, 2);
+  await db.transaction(async tx => {
+    await tx.query(`DELETE FROM collins_private.device_reset_requests`);
+    await tx.query(`DELETE FROM collins_private.accounts`);
+    assert.equal((await tx.query(`DELETE FROM collins_private.licenses RETURNING id`)).rows.length, 2);
+  });
   console.log('PostgreSQL local isolado: migração, preservação das keys antigas, produto, cadastro, HWID e validade passaram.');
 } finally { await db.close(); }
+
 
