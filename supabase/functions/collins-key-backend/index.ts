@@ -28,7 +28,7 @@ Deno.serve(async (req: Request) => {
     if (difference !== 0) return json({ error: "unauthorized" }, 401);
 
     const text = await req.text();
-    if (text.length > 4096) return json({ error: "too large" }, 413);
+    if (text.length > 65536) return json({ error: "too large" }, 413);
     const body = JSON.parse(text);
     const op = body.op;
 
@@ -42,9 +42,17 @@ Deno.serve(async (req: Request) => {
       return json({ valid: rows.length > 0 });
     }
     if (op === "create") {
-      if (!validHash(body.keyHash) || !validCiphertext(body.keyCiphertext) || typeof body.label !== "string" || body.label.length > 100 || !Number.isInteger(body.days) || body.days < 1 || body.days > 3650) return json({ error: "invalid" }, 400);
-      const rows = await sql`INSERT INTO collins_private.licenses(key_hash,key_ciphertext,label,expires_at) VALUES(${body.keyHash},${body.keyCiphertext},${body.label},now()+(${body.days} * interval '1 day')) RETURNING id,label,expires_at`;
+      if (!validHash(body.keyHash) || !validCiphertext(body.keyCiphertext) || typeof body.label !== "string" || body.label.length > 100 || !Number.isInteger(body.days) || body.days < 1 || body.days > 3650 || !["roblox","fivem","freefire"].includes(body.product)) return json({ error: "invalid" }, 400);
+      const rows = await sql`INSERT INTO collins_private.licenses(key_hash,key_ciphertext,label,expires_at,product) VALUES(${body.keyHash},${body.keyCiphertext},${body.label},now()+(${body.days} * interval '1 day'),${body.product}) RETURNING id,label,expires_at`;
       return json(rows[0]);
+    }
+    if (op === "createBatch") {
+      if (!["roblox","fivem","freefire"].includes(body.product) || !Number.isInteger(body.days) || body.days < 1 || body.days > 3650 || typeof body.label !== "string" || body.label.length > 100 || !Array.isArray(body.keys) || body.keys.length < 1 || body.keys.length > 100 || !body.keys.every((k: any) => validHash(k.keyHash) && validCiphertext(k.keyCiphertext))) return json({ error: "invalid" }, 400);
+      const rows = await sql`INSERT INTO collins_private.licenses(key_hash,key_ciphertext,label,expires_at,product)
+        SELECT x.key_hash,x.key_ciphertext,${body.label},now()+(${body.days} * interval '1 day'),${body.product}
+        FROM jsonb_to_recordset(${sql.json(body.keys.map((k: any) => ({ key_hash: k.keyHash, key_ciphertext: k.keyCiphertext })))}::jsonb) AS x(key_hash text,key_ciphertext text)
+        RETURNING id`;
+      return json({ created: rows.length });
     }
     if (op === "rotateKey") {
       if (!validId(body.id) || !validHash(body.keyHash) || !validCiphertext(body.keyCiphertext)) return json({ error: "invalid" }, 400);
@@ -52,9 +60,9 @@ Deno.serve(async (req: Request) => {
       return json({ changed: rows.length > 0 });
     }
     if (op === "register") {
-      if (typeof body.username !== "string" || !/^[a-z0-9_]{4,24}$/.test(body.username) || !validHash(body.keyHash) || !validHash(body.deviceHash) || typeof body.passwordHash !== "string" || body.passwordHash.length > 256) return json({ error: "invalid" }, 400);
+      if (typeof body.username !== "string" || !/^[a-z0-9_]{4,24}$/.test(body.username) || !validHash(body.keyHash) || !validHash(body.deviceHash) || !["fivem","freefire"].includes(body.product) || typeof body.passwordHash !== "string" || body.passwordHash.length > 256) return json({ error: "invalid" }, 400);
       try {
-        const rows = await sql`INSERT INTO collins_private.accounts(username,password_hash,device_hash,license_id) SELECT ${body.username},${body.passwordHash},${body.deviceHash},id FROM collins_private.licenses WHERE key_hash=${body.keyHash} AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>now()) RETURNING id`;
+        const rows = await sql`INSERT INTO collins_private.accounts(username,password_hash,device_hash,license_id) SELECT ${body.username},${body.passwordHash},${body.deviceHash},id FROM collins_private.licenses WHERE key_hash=${body.keyHash} AND product=${body.product} AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>now()) RETURNING id`;
         return json({ created: rows.length > 0 });
       } catch {
         return json({ created: false });
@@ -62,7 +70,9 @@ Deno.serve(async (req: Request) => {
     }
     if (op === "account") {
       if (typeof body.username !== "string" || !/^[a-z0-9_]{4,24}$/.test(body.username)) return json({ error: "invalid" }, 400);
-      const rows = await sql`SELECT a.id,a.license_id,a.username,a.password_hash,a.device_hash FROM collins_private.accounts a JOIN collins_private.licenses l ON l.id=a.license_id WHERE a.username=${body.username} AND l.revoked_at IS NULL AND (l.expires_at IS NULL OR l.expires_at>now())`;
+      const product = body.product ?? "fivem";
+      if (!["fivem","freefire"].includes(product)) return json({ error: "invalid" }, 400);
+      const rows = await sql`SELECT a.id,a.license_id,a.username,a.password_hash,a.device_hash,l.expires_at FROM collins_private.accounts a JOIN collins_private.licenses l ON l.id=a.license_id WHERE a.username=${body.username} AND l.product=${product} AND l.revoked_at IS NULL AND (l.expires_at IS NULL OR l.expires_at>now())`;
       return json({ account: rows[0] || null });
     }
     if (op === "bindDevice") {
@@ -139,9 +149,39 @@ Deno.serve(async (req: Request) => {
       const rows = await sql`UPDATE collins_private.accounts SET device_specs=${encoded} WHERE username=${body.username} AND device_hash=${body.deviceHash} RETURNING id`;
       return json({ changed: rows.length > 0 });
     }
+    if (op === "deleteProduct") {
+      if (!["roblox","fivem"].includes(body.product)) return json({ error: "invalid" }, 400);
+      const result = await sql.begin(async t => {
+        await t`DELETE FROM collins_private.device_reset_requests WHERE license_id IN (SELECT id FROM collins_private.licenses WHERE product=${body.product})`;
+        await t`DELETE FROM collins_private.accounts WHERE license_id IN (SELECT id FROM collins_private.licenses WHERE product=${body.product})`;
+        const rows = await t`DELETE FROM collins_private.licenses WHERE product=${body.product} RETURNING id`;
+        return { deleted: rows.length };
+      });
+      return json(result);
+    }
     if (op === "list") {
-      const rows = await sql`SELECT l.id,l.key_ciphertext,l.label,l.created_at,l.expires_at,l.revoked_at,a.username,a.device_specs,a.last_login FROM collins_private.licenses l LEFT JOIN collins_private.accounts a ON a.license_id=l.id ORDER BY l.id DESC LIMIT 500`;
+      const offset = Number.isInteger(body.offset) && body.offset >= 0 && body.offset <= 100000 ? body.offset : 0;
+      const rows = await sql`SELECT l.id,l.product,l.key_ciphertext,l.label,l.created_at,l.expires_at,l.revoked_at,a.username,a.device_hash,a.device_specs,a.last_login FROM collins_private.licenses l LEFT JOIN collins_private.accounts a ON a.license_id=l.id ORDER BY l.id DESC LIMIT 500 OFFSET ${offset}`;
       return json(rows);
+    }
+    if (op === "setDevice") {
+      if (!validId(body.id) || !validHash(body.deviceHash)) return json({ error: "invalid" }, 400);
+      const result = await sql.begin(async t => {
+        const rows = await t`UPDATE collins_private.accounts SET device_hash=${body.deviceHash},last_login=NULL WHERE license_id=${body.id} RETURNING id`;
+        if (rows.length) await t`UPDATE collins_private.device_reset_requests SET status='rejected',resolved_at=now() WHERE license_id=${body.id} AND status='pending'`;
+        return { changed: rows.length > 0 };
+      });
+      return json(result);
+    }
+    if (op === "setExpiry") {
+      if (!validId(body.id) || (body.expiresAt !== null && (typeof body.expiresAt !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(body.expiresAt) || !Number.isFinite(Date.parse(body.expiresAt))))) return json({ error: "invalid" }, 400);
+      const rows = await sql`UPDATE collins_private.licenses SET expires_at=${body.expiresAt}::timestamptz WHERE id=${body.id} RETURNING id`;
+      return json({ changed: rows.length > 0 });
+    }
+    if (op === "clearSpecs") {
+      if (!validId(body.id)) return json({ error: "invalid" }, 400);
+      const rows = await sql`UPDATE collins_private.accounts SET device_specs=NULL WHERE license_id=${body.id} RETURNING id`;
+      return json({ changed: rows.length > 0 });
     }
     if (op === "extend") {
       if (!validId(body.id) || !Number.isInteger(body.days) || body.days < 1 || body.days > 3650) return json({ error: "invalid" }, 400);
@@ -166,4 +206,6 @@ Deno.serve(async (req: Request) => {
     return json({ error: "backend indisponivel" }, 503);
   }
 });
+
+
 

@@ -6,6 +6,7 @@
   <title>Collins — Licenças</title>
   <link rel="stylesheet" href="/admin.css">
   <script defer src="/admin.js"></script>
+  <script defer src="/admin-tools.js"></script>
 </head>
 <body>
 <div class="app">
@@ -39,7 +40,9 @@
     <div class="section-head product-title"><h2>Roblox</h2><button id="delete-roblox" class="button danger small">Excluir todas as keys Roblox</button></div><div class="columns">
       <section class="card list-card" id="licencas">
         <div class="section-head"><div><h2>Keys Roblox</h2><p>Key real, identificação e conta vinculada</p></div><button id="refresh" class="button ghost small">↻ Atualizar</button></div>
+        <div class="filters"><select id="advanced-filter" aria-label="Filtro adicional"><option value="all">Todas as licenças</option><option value="expired">Expiradas</option><option value="revoked">Banidas</option><option value="unbound">Sem conta</option><option value="bound">Com conta</option><option value="hwid-bound">Com HWID</option><option value="hwid-free">Conta sem HWID</option><option value="soon">Vencem em 7 dias</option><option value="month">Vencem em 30 dias</option><option value="never">Sem vencimento</option><option value="recoverable">Key recuperável</option><option value="legacy">Key antiga sem texto</option><option value="used">Com login registrado</option><option value="unused">Sem login registrado</option><option value="roblox">Produto Roblox</option><option value="fivem">Produto FiveM</option><option value="freefire">Produto Free Fire</option></select><select id="advanced-sort" aria-label="Ordenar"><option value="id-desc">Mais recentes</option><option value="id-asc">Mais antigas</option><option value="expiry-asc">Vencimento próximo</option><option value="expiry-desc">Vencimento distante</option><option value="label">Identificação A–Z</option><option value="user">Usuário A–Z</option><option value="login">Último login</option></select><button id="export-visible" class="button ghost small" type="button">Exportar CSV filtrado</button></div>
         <div class="filters"><input id="search" type="search" placeholder="Buscar key, identificação, usuário ou ID"><select id="filter"><option value="all">Todos os status</option><option value="active">Ativas</option><option value="blocked">Bloqueadas</option><option value="bound">Vinculadas</option></select></div>
+        <div class="filters"><button id="select-visible" class="button ghost small" type="button">Selecionar visíveis</button><button id="clear-selection" class="button ghost small" type="button">Limpar seleção</button><span id="selection-count">0 selecionadas</span><select id="bulk-operation" aria-label="Ação para selecionadas"><option value="extend">Adicionar dias</option><option value="revoke">Banir</option><option value="unban">Desbanir</option><option value="reset-device">Liberar HWID</option><option value="rename">Alterar identificação</option><option value="set-expiry">Definir vencimento</option><option value="no-expiry">Remover vencimento</option><option value="clear-specs">Limpar especificações</option></select><button id="bulk-run" class="button ghost small" type="button">Aplicar às selecionadas</button></div>
         <div class="tablewrap"><table><thead><tr><th>KEY / IDENTIFICAÇÃO</th><th>CONTA</th><th>VALIDADE</th><th>STATUS</th><th></th></tr></thead><tbody id="rows"></tbody></table><div id="empty" class="empty">Conecte-se para carregar as licenças.</div></div>
       </section>
 
@@ -51,6 +54,7 @@
       </section>
     </div>
 
+    <section class="card reset-card" id="freefire"><div class="section-head"><h2>Keys Free Fire</h2></div><p>Licenças do aplicativo Free Fire, separadas dos demais produtos.</p><form id="create-freefire" class="batch-form"><input id="count-freefire" type="number" min="1" max="10000" value="1" aria-label="Quantidade" required><input id="label-freefire" maxlength="100" placeholder="Identificação"><input id="days-freefire" type="number" min="1" max="3650" value="30" aria-label="Dias" required><button class="button primary">Gerar keys Free Fire</button></form><output id="newkeys-freefire"></output><button id="copy-freefire" class="button ghost hidden">Copiar keys</button><div class="tablewrap"><table><thead><tr><th>KEY / IDENTIFICAÇÃO</th><th>CONTA</th><th>VALIDADE</th><th>STATUS</th><th></th></tr></thead><tbody id="rows-freefire"></tbody></table><div id="empty-freefire" class="empty">Nenhuma key Free Fire.</div></div></section>
     <section class="card reset-card" id="fivem"><div class="section-head"><h2>Keys FiveM</h2><button id="delete-fivem" class="button danger small">Excluir todas as keys FiveM</button></div><p>Licenças separadas para o loader.</p><form id="create-fivem" class="batch-form"><input id="count-fivem" type="number" min="1" max="10000" value="1" aria-label="Quantidade" required><input id="label-fivem" maxlength="100" placeholder="Identificação"><input id="days-fivem" type="number" min="1" max="3650" value="30" aria-label="Dias" required><button class="button primary">Gerar keys FiveM</button></form><output id="newkeys-fivem"></output><button id="copy-fivem" class="button ghost hidden">Copiar keys</button><div class="tablewrap"><table><thead><tr><th>KEY / IDENTIFICAÇÃO</th><th>CONTA</th><th>VALIDADE</th><th>STATUS</th><th></th></tr></thead><tbody id="rows-fivem"></tbody></table><div id="empty-fivem" class="empty">Nenhuma key FiveM.</div></div></section><section class="card reset-card" id="resets">
       <div class="section-head"><div><h2>Pedidos de reset de HWID</h2><p>Solicitações feitas por contas vinculadas em um novo computador</p></div><select id="reset-filter"><option value="pending">Pendentes</option><option value="all">Todos</option><option value="approved">Aprovados</option><option value="rejected">Recusados</option></select></div>
       <div id="reset-list" class="reset-list"><div class="empty">Conecte-se para carregar os pedidos.</div></div>
@@ -63,8 +67,11 @@
   <div class="key-detail"><small>KEY</small><code id="detail-key"></code><button id="copy-detail-key" class="button ghost small">Copiar</button></div>
   <div id="detail-meta" class="detail-meta"></div>
   <h3>Computador</h3><p class="sub">Exibido quando o usuário autoriza o compartilhamento no loader.</p><div id="specs" class="specs"></div>
+  <div class="key-detail"><small>HASH DE HWID</small><code id="detail-hwid">—</code><button id="copy-hwid" class="button ghost small" type="button">Copiar hash</button></div>
   <h3>Administração</h3><div class="dialog-actions"><button id="ban" class="button danger"></button><button id="reset" class="button ghost">Redefinir dispositivo</button><button id="rotate" class="button ghost">Gerar nova key</button><button id="extend" class="button ghost">Adicionar dias</button><button id="rename" class="button ghost">Renomear</button></div>
+  <div class="dialog-actions"><button id="set-hwid" class="button ghost" type="button">Definir hash de HWID</button><button id="set-expiry" class="button ghost" type="button">Definir vencimento</button><button id="remove-expiry" class="button ghost" type="button">Remover vencimento</button><button id="clear-specs" class="button ghost" type="button">Limpar especificações</button></div>
 </dialog>
 </body>
 </html>
+
 

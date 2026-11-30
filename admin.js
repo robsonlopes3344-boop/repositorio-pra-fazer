@@ -12,15 +12,23 @@ function status(text, bad = false) {
 }
 
 async function api(path, options = {}) {
-  if (!token) throw Error("Conecte-se primeiro.");
-  const response = await fetch(path, {
-    ...options,
-    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-    cache: "no-store",
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw Error(data.error || "Falha na operação");
-  return data;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    if (!token) throw Error("Conecte-se primeiro.");
+    const response = await fetch(path, {
+      ...options,
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      cache: "no-store",
+    });
+    const data = await response.json().catch(() => ({}));
+    if (response.status === 429 && attempt < 3) {
+      const seconds = Math.min(65, Math.max(1, Number(response.headers.get("Retry-After")) || 60));
+      status("Limite do serviço atingido; aguardando " + seconds + " segundos.");
+      await new Promise(resolve => setTimeout(resolve, seconds * 1000 + 100));
+      continue;
+    }
+    if (!response.ok) throw Error(data.error || "Falha na operação");
+    return data;
+  }
 }
 
 const expired = row => row.expires_at && new Date(row.expires_at) <= new Date();
@@ -39,6 +47,7 @@ function renderLicenses() {
   const tbody = $("rows");
   tbody.replaceChildren();
   $("rows-fivem").replaceChildren();
+  $("rows-freefire").replaceChildren();
   const query = $("search").value.trim().toLowerCase();
   const filter = $("filter").value;
   const visible = licenses.filter(row => [row.id, row.key, row.label, row.username]
@@ -48,8 +57,9 @@ function renderLicenses() {
   $("total").textContent = token ? licenses.length : "—";
   $("active").textContent = token ? licenses.filter(row => !blocked(row)).length : "—";
   $("bound").textContent = token ? licenses.filter(row => row.username).length : "—";
-  $("empty").hidden = visible.some(row => row.product !== "fivem");
+  $("empty").hidden = visible.some(row => !row.product || row.product === "roblox");
   $("empty-fivem").hidden = visible.some(row => row.product === "fivem");
+  $("empty-freefire").hidden = visible.some(row => row.product === "freefire");
   $("empty").textContent = token ? "Nenhuma licença encontrada." : "Conecte-se para carregar as licenças.";
 
   for (const license of visible) {
@@ -75,7 +85,7 @@ function renderLicenses() {
     button.onclick = () => openDetails(license);
     actions.append(button);
     if (!license.key && !license.username) { const replace = document.createElement("button"); replace.className = "button ghost small"; replace.textContent = "Criar substituta"; replace.onclick = () => replaceLegacy(license); actions.append(replace); }
-    (license.product === "fivem" ? $("rows-fivem") : tbody).append(row);
+    (license.product === "freefire" ? $("rows-freefire") : license.product === "fivem" ? $("rows-fivem") : tbody).append(row);
   }
 }
 
@@ -210,11 +220,11 @@ $("rotate").onclick = async () => { if (!selected || !confirm("Gerar uma nova ke
 $("extend").onclick = async () => { if (!selected) return; const value = prompt("Adicionar quantos dias?", "30"); if (value === null) return; const days = Number(value); if (!Number.isInteger(days) || days < 1 || days > 3650) return status("Informe entre 1 e 3650 dias.", true); try { await action(`/v1/admin/keys/${selected.id}/extend`, { days }, "Validade atualizada."); } catch (error) { status(error.message, true); } };
 $("rename").onclick = async () => { if (!selected) return; const label = prompt("Nova identificação:", selected.label || ""); if (label === null) return; try { await action(`/v1/admin/keys/${selected.id}/rename`, { label }, "Identificação atualizada."); } catch (error) { status(error.message, true); } };
 async function createBatch(product) {
-  const suffix = product === "fivem" ? "-fivem" : "";
+  const suffix = product === "roblox" ? "" : "-" + product;
   const count = Number($("count" + suffix).value), days = Number($("days" + suffix).value);
   if (!Number.isInteger(count) || count < 1 || count > 10000) throw Error("Informe de 1 a 10000 keys.");
   const label = $("label" + suffix).value;
-  const target = product === "fivem" ? $("newkeys-fivem") : $("newkey");
+  const target = product === "roblox" ? $("newkey") : $("newkeys-" + product);
   const button = document.querySelector("#create" + suffix + " button[type=submit], #create" + suffix + " button:not([type])");
   const all = []; if (button) button.disabled = true;
   try {
@@ -224,13 +234,15 @@ async function createBatch(product) {
       all.push(...result.keys); target.textContent = all.join("\n");
       status(all.length + " de " + count + " keys geradas...");
     }
-    (product === "fivem" ? $("copy-fivem") : $("copy")).classList.remove("hidden");
+    (product === "roblox" ? $("copy") : $("copy-" + product)).classList.remove("hidden");
     await refresh(); status(all.length + " keys " + product + " geradas.");
   } finally { if (button) button.disabled = false; }
 }
 
 $("create").onsubmit = async event => { event.preventDefault(); try { await createBatch("roblox"); } catch (error) { status(error.message, true); } };
 $("create-fivem").onsubmit = async event => { event.preventDefault(); try { await createBatch("fivem"); } catch (error) { status(error.message, true); } };
+$("create-freefire").onsubmit = async event => { event.preventDefault(); try { await createBatch("freefire"); } catch (error) { status(error.message, true); } };
+$("copy-freefire").onclick = async () => { try { await navigator.clipboard.writeText($("newkeys-freefire").textContent); status("Keys copiadas."); } catch { status("Copie manualmente.", true); } };
 $("copy-fivem").onclick = async () => { try { await navigator.clipboard.writeText($("newkeys-fivem").textContent); status("Keys copiadas."); } catch { status("Copie manualmente.", true); } };
 
 $("copy").onclick = async () => { try { await navigator.clipboard.writeText($("newkey").textContent); status("Key copiada."); } catch { status("Selecione e copie a key manualmente.", true); } };
@@ -240,9 +252,9 @@ async function replaceLegacy(license) {
   try {
     const result = await api("/v1/admin/keys/" + license.id + "/rotate-key", { method:"POST", body:"{}" });
     await refresh();
-    const output = license.product === "fivem" ? $("newkeys-fivem") : $("newkey");
+    const output = license.product === "fivem" || license.product === "freefire" ? $("newkeys-" + license.product) : $("newkey");
     output.textContent = result.key;
-    (license.product === "fivem" ? $("copy-fivem") : $("copy")).classList.remove("hidden");
+    (license.product === "fivem" || license.product === "freefire" ? $("copy-" + license.product) : $("copy")).classList.remove("hidden");
     status("Substituta criada para #" + license.id + ". Copie a key exibida.");
   } catch (error) { status(error.message, true); }
 }
@@ -260,4 +272,5 @@ $("delete-fivem").onclick = () => deleteProduct("fivem");
 
 renderLicenses();
 renderResetRequests();
+
 

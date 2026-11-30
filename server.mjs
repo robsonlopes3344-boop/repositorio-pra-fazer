@@ -60,6 +60,7 @@ app.use((req, res, next) => {
 });
 app.get('/admin', (_req, res) => res.sendFile(fileURLToPath(new URL('./admin.html', import.meta.url))));
 app.get('/admin.js', (_req, res) => res.sendFile(fileURLToPath(new URL('./admin.js', import.meta.url))));
+app.get('/admin-tools.js', (_req, res) => res.sendFile(fileURLToPath(new URL('./admin-tools.js', import.meta.url))));
 app.get('/admin.css', (_req, res) => res.sendFile(fileURLToPath(new URL('./admin.css', import.meta.url))));
 
 const attempts = new Map();
@@ -74,7 +75,10 @@ function limit(req, res, next) {
   let value = attempts.get(key);
   if (!value || now > value.end) value = { n: 0, end: now + 60000 };
   attempts.set(key, value);
-  if (++value.n > 30) return res.status(429).json({ error: 'limite' });
+  if (++value.n > 30) {
+    res.set('Retry-After', String(Math.max(1, Math.ceil((value.end - now) / 1000))));
+    return res.status(429).json({ error: 'limite' });
+  }
   next();
 }
 
@@ -138,12 +142,13 @@ app.post('/v1/register', limit, async (req, res) => {
   const password = req.body?.password;
   const key = String(req.body?.key || '').trim().toUpperCase();
   const deviceHash = req.body?.device;
-  if (!validUser(username) || !validPassword(password) || !/^COLL-[A-F0-9]{24}$/.test(key) || !validDevice(deviceHash)) {
+  const product = req.body?.product ?? 'fivem';
+  if (!validUser(username) || !validPassword(password) || !/^COLL-[A-F0-9]{24}$/.test(key) || !validDevice(deviceHash) || !['fivem', 'freefire'].includes(product)) {
     return res.status(400).json({ ok: false });
   }
   try {
     const passwordHash = await makePassword(password);
-    const result = await backend({ op: 'register', username, passwordHash, keyHash: hash(key), deviceHash, product: 'fivem' });
+    const result = await backend({ op: 'register', username, passwordHash, keyHash: hash(key), deviceHash, product });
     return res.status(result.created ? 201 : 409).json({ ok: result.created === true });
   } catch {
     return res.status(503).json({ ok: false });
@@ -154,9 +159,10 @@ app.post('/v1/login', limit, async (req, res) => {
   const username = String(req.body?.username || '').toLowerCase();
   const password = req.body?.password;
   const deviceHash = req.body?.device;
-  if (!validUser(username) || !validPassword(password) || !validDevice(deviceHash)) return res.status(401).json({ ok: false });
+  const product = req.body?.product ?? 'fivem';
+  if (!validUser(username) || !validPassword(password) || !validDevice(deviceHash) || !['fivem', 'freefire'].includes(product)) return res.status(401).json({ ok: false });
   try {
-    const result = await backend({ op: 'account', username });
+    const result = await backend({ op: 'account', username, product });
     const account = result.account;
     if (!account || !await checkPassword(password, account.password_hash)) return res.status(401).json({ ok: false });
     const bind = await backend({ op: 'bindDevice', username, deviceHash });
@@ -186,9 +192,10 @@ app.post('/v1/device-reset-requests', limit, async (req, res) => {
   const username = String(req.body?.username || '').toLowerCase();
   const password = req.body?.password;
   const newDeviceHash = req.body?.device;
-  if (!validUser(username) || !validPassword(password) || !validDevice(newDeviceHash)) return res.status(400).json({ ok: false });
+  const product = req.body?.product ?? 'fivem';
+  if (!validUser(username) || !validPassword(password) || !validDevice(newDeviceHash) || !['fivem', 'freefire'].includes(product)) return res.status(400).json({ ok: false });
   try {
-    const result = await backend({ op: 'account', username });
+    const result = await backend({ op: 'account', username, product });
     const account = result.account;
     if (!account || !await checkPassword(password, account.password_hash)) return res.status(401).json({ ok: false });
     if (!account.device_hash || account.device_hash === newDeviceHash) return res.status(409).json({ ok: false, reason: 'reset_not_needed' });
@@ -204,7 +211,9 @@ app.post('/v1/session/verify', limit, async (req, res) => {
   if (!session) return res.status(401).json({ valid: false });
   try {
     const result = await backend({ op: 'session', username: session.u, deviceHash: session.d });
-    return res.status(result.valid ? 200 : 401).json({ valid: result.valid === true });
+    return res.status(result.valid ? 200 : 401).json(result.valid
+      ? { valid: true, session: issueSession(session.u, session.d) }
+      : { valid: false });
   } catch {
     return res.status(503).json({ valid: false });
   }
@@ -229,7 +238,7 @@ app.post('/v1/admin/keys', limit, authorized, async (req, res) => {
   const days = req.body?.days ?? 30;
   const label = req.body?.label ?? '';
   const product = req.body?.product ?? 'roblox';
-  if (!Number.isInteger(days) || days < 1 || days > 3650 || typeof label !== 'string' || label.length > 100 || !['roblox','fivem'].includes(product)) {
+  if (!Number.isInteger(days) || days < 1 || days > 3650 || typeof label !== 'string' || label.length > 100 || !['roblox','fivem','freefire'].includes(product)) {
     return res.status(400).json({ error: 'dados invalidos' });
   }
   try {
@@ -245,7 +254,7 @@ app.post('/v1/admin/keys/batch', limit, authorized, async (req, res) => {
   const { count, days, product, label = '' } = req.body || {};
   if (!Number.isInteger(count) || count < 1 || count > 100 ||
       !Number.isInteger(days) || days < 1 || days > 3650 ||
-      !['roblox','fivem'].includes(product) || typeof label !== 'string' || label.length > 100)
+      !['roblox','fivem','freefire'].includes(product) || typeof label !== 'string' || label.length > 100)
     return res.status(400).json({ error: 'dados invalidos' });
   try {
     const keys = Array.from({ length: count }, () => 'COLL-' + crypto.randomBytes(12).toString('hex').toUpperCase());
@@ -285,6 +294,32 @@ app.post('/v1/admin/keys/:id/reset-device', limit, authorized, async (req, res) 
   } catch {
     return res.status(503).json({ error: 'banco indisponivel' });
   }
+});
+
+app.post('/v1/admin/keys/:id/set-device', limit, authorized, async (req, res) => {
+  const deviceHash = req.body?.deviceHash;
+  if (!validId(req.params.id) || !validDevice(deviceHash)) return res.status(400).json({ error: 'HWID deve ser um hash hexadecimal de 64 caracteres' });
+  try {
+    const result = await backend({ op: 'setDevice', id: req.params.id, deviceHash });
+    return res.status(result.changed ? 200 : 404).json(result);
+  } catch { return res.status(503).json({ error: 'banco indisponivel' }); }
+});
+
+app.post('/v1/admin/keys/:id/set-expiry', limit, authorized, async (req, res) => {
+  const value = req.body?.expiresAt;
+  if (!validId(req.params.id) || (value !== null && (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value) || !Number.isFinite(Date.parse(value))))) return res.status(400).json({ error: 'data invalida' });
+  try {
+    const result = await backend({ op: 'setExpiry', id: req.params.id, expiresAt: value });
+    return res.status(result.changed ? 200 : 404).json(result);
+  } catch { return res.status(503).json({ error: 'banco indisponivel' }); }
+});
+
+app.post('/v1/admin/keys/:id/clear-specs', limit, authorized, async (req, res) => {
+  if (!validId(req.params.id)) return res.status(400).json({ error: 'id invalido' });
+  try {
+    const result = await backend({ op: 'clearSpecs', id: req.params.id });
+    return res.status(result.changed ? 200 : 404).json(result);
+  } catch { return res.status(503).json({ error: 'banco indisponivel' }); }
 });
 
 app.post('/v1/admin/keys/:id/extend', limit, authorized, async (req, res) => {
@@ -339,5 +374,6 @@ for (const decision of ['approve', 'reject']) {
 }
 
 app.listen(Number(process.env.PORT || 3000), '0.0.0.0', () => console.log('Servidor iniciado'));
+
 
 
