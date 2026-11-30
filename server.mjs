@@ -212,7 +212,7 @@ app.post('/v1/session/verify', limit, async (req, res) => {
   try {
     const result = await backend({ op: 'session', username: session.u, deviceHash: session.d });
     return res.status(result.valid ? 200 : 401).json(result.valid
-      ? { valid: true, session: issueSession(session.u, session.d) }
+      ? { valid: true, session: issueSession(session.u, session.d), expiresAt: result.expiresAt ?? null }
       : { valid: false });
   } catch {
     return res.status(503).json({ valid: false });
@@ -382,6 +382,7 @@ for (const decision of ['approve', 'reject']) {
 }
 
 app.listen(Number(process.env.PORT || 3000), '0.0.0.0', () => console.log('Servidor iniciado'));
+
 
 
 

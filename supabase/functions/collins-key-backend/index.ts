@@ -82,8 +82,8 @@ Deno.serve(async (req: Request) => {
     }
     if (op === "session") {
       if (typeof body.username !== "string" || !/^[a-z0-9_]{4,24}$/.test(body.username) || !validHash(body.deviceHash)) return json({ error: "invalid" }, 400);
-      const rows = await sql`SELECT 1 FROM collins_private.accounts a JOIN collins_private.licenses l ON l.id=a.license_id WHERE a.username=${body.username} AND a.device_hash=${body.deviceHash} AND l.revoked_at IS NULL AND (l.expires_at IS NULL OR l.expires_at>now())`;
-      return json({ valid: rows.length > 0 });
+      const rows = await sql`SELECT l.expires_at FROM collins_private.accounts a JOIN collins_private.licenses l ON l.id=a.license_id WHERE a.username=${body.username} AND a.device_hash=${body.deviceHash} AND l.revoked_at IS NULL AND (l.expires_at IS NULL OR l.expires_at>now())`;
+      return json(rows.length ? { valid: true, expiresAt: rows[0].expires_at } : { valid: false });
     }
     if (op === "requestDeviceReset") {
       if (typeof body.username !== "string" || !/^[a-z0-9_]{4,24}$/.test(body.username) || !validHash(body.newDeviceHash)) return json({ error: "invalid" }, 400);
@@ -215,6 +215,7 @@ Deno.serve(async (req: Request) => {
     return json({ error: "backend indisponivel" }, 503);
   }
 });
+
 
 
 

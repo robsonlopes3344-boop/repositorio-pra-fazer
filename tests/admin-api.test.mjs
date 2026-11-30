@@ -46,6 +46,7 @@ try {
   const login = await request('/v1/login', credentials); assert.equal(login.status, 200);
   const renewal = await request('/v1/session/verify', { session: login.data.session });
   assert.equal(renewal.status, 200); assert.equal(renewal.data.valid, true); assert.ok(renewal.data.session);
+  assert.equal(renewal.data.expiresAt, '2030-01-02T03:04:05.000Z');
   assert.equal((await request('/v1/session/verify', { session: 'bad' })).status, 401);
   const oldClient = { username: 'oldclient', password: 'test-password', device: 'f'.repeat(64) };
   assert.equal((await request('/v1/register', { ...oldClient, key: batch.data.keys[1] })).status, 201);
@@ -62,5 +63,6 @@ try {
 } finally {
   child.kill();
 }
+
 
 

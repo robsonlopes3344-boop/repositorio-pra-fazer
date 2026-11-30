@@ -19,7 +19,7 @@ globalThis.fetch = async (url, options) => {
   }
   if (b.op === 'session') {
     const a = accounts.get(b.username);
-    return Response.json({ valid: Boolean(a && a.device_hash === b.deviceHash) });
+    return Response.json(a && a.device_hash === b.deviceHash ? { valid: true, expiresAt: '2030-01-02T03:04:05.000Z' } : { valid: false });
   }
   if (b.op === 'list') return Response.json([{ id: 1, product: 'fivem', label: 'test', username: 'user', device_hash: 'a'.repeat(64), expires_at: null }]);
   if (b.op === 'listResetRequests') return Response.json([]);
@@ -29,5 +29,6 @@ globalThis.fetch = async (url, options) => {
   if (b.op === 'createBatch') return Response.json({ created: b.keys.length });
   return Response.json({ error: 'unsupported' }, { status: 400 });
 };
+
 
 
